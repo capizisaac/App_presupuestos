@@ -143,6 +143,8 @@ void main() {
       await asentar(tester);
       revisar('Formulario (tarjeta corriente)');
 
+      await tester.ensureVisible(find.text('Diferido'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Diferido'));
       await tester.pumpAndSettle();
       await tester.enterText(enCampo('campo-monto'), '123456.78');

@@ -535,6 +535,33 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
             selected: {_tipo},
             onSelectionChanged: (s) => _elegirTipo(s.first),
           ),
+        // Explica por qué no salen "Pago TC" o "Abono" en este teléfono.
+        if (!esAumento &&
+            widget.inicial == null &&
+            (!mostrarPago || !mostrarAbono)) ...[
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 16,
+                color: tema.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  textoOpcionesFaltantes(
+                    sinTarjetas: !mostrarPago,
+                    sinDeudas: !mostrarAbono,
+                  ),
+                  key: const Key('ayuda-opciones'),
+                  style: tema.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ],
         if (esGasto) ...[
           const SizedBox(height: 16),
           Text('Plantillas', style: tema.textTheme.labelLarge),
@@ -825,4 +852,22 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
       ],
     );
   }
+}
+
+/// Ayuda bajo el tipo de movimiento cuando faltan tarjetas o deudas: dice
+/// dónde agregarlas para que aparezcan sus opciones.
+String textoOpcionesFaltantes({
+  required bool sinTarjetas,
+  required bool sinDeudas,
+}) {
+  if (sinTarjetas && sinDeudas) {
+    return 'Para pagar con tarjeta de crédito o abonar a una deuda, primero '
+        'agrégalas en el Inicio, con los íconos de arriba.';
+  }
+  if (sinTarjetas) {
+    return 'Para pagar con tarjeta de crédito, primero agrega tu tarjeta en '
+        'el Inicio, con el ícono de tarjeta de arriba.';
+  }
+  return 'Para abonar a una deuda, primero agrégala en el Inicio, con el '
+      'ícono de Deudas de arriba.';
 }

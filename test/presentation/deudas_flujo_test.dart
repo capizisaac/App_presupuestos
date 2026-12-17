@@ -5,6 +5,7 @@ library;
 
 import 'package:finanzas_offline/domain/domain.dart';
 import 'package:finanzas_offline/presentation/widgets/barra_progreso.dart';
+import 'package:finanzas_offline/presentation/transaction_form/formulario_movimiento.dart';
 import 'package:finanzas_offline/presentation/widgets/destello_verde.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -247,6 +248,41 @@ void main() {
       await montar(tester, sembrar: _base());
       await _tocar(tester, find.byTooltip('Registrar movimiento'));
       expect(find.text('Abono'), findsNothing);
+      expect(
+        _texto(tester, 'ayuda-opciones'),
+        textoOpcionesFaltantes(sinTarjetas: true, sinDeudas: true),
+        reason: 'explica cómo hacer aparecer las opciones',
+      );
+      await cerrar(tester);
+    });
+
+    testWidgets('con tarjetas y deudas no hace falta la ayuda', (tester) async {
+      await montar(
+        tester,
+        sembrar: (comida) async {
+          await _base(deuda: 100)(comida);
+          await repos.tarjetas.guardar(
+            TarjetaCredito(nombre: 'Visa', diaCorte: 5, diaPago: 20),
+          );
+        },
+      );
+      await _tocar(tester, find.byTooltip('Registrar movimiento'));
+      expect(find.text('Pago TC'), findsOneWidget);
+      expect(find.text('Abono'), findsOneWidget);
+      expect(find.byKey(const Key('ayuda-opciones')), findsNothing);
+      await cerrar(tester);
+    });
+
+    testWidgets('con deudas pero sin tarjetas, la ayuda habla de tarjetas', (
+      tester,
+    ) async {
+      await montar(tester, sembrar: _base(deuda: 100));
+      await _tocar(tester, find.byTooltip('Registrar movimiento'));
+      expect(find.text('Abono'), findsOneWidget);
+      expect(
+        _texto(tester, 'ayuda-opciones'),
+        textoOpcionesFaltantes(sinTarjetas: true, sinDeudas: false),
+      );
       await cerrar(tester);
     });
   });
