@@ -43,11 +43,12 @@ class TransaccionLocalDataSource {
         break;
       case FiltroMetodoPago.efectivo:
         condiciones.add(
-          '${EsquemaBD.trxMetodoPago} = ? AND ${EsquemaBD.trxTipo} != ?',
+          '${EsquemaBD.trxMetodoPago} = ? AND ${EsquemaBD.trxTipo} IN (?, ?)',
         );
         argumentos.addAll([
           MetodoPago.efectivo.name,
-          TipoTransaccion.pagoTarjeta.name,
+          TipoTransaccion.ingreso.name,
+          TipoTransaccion.gasto.name,
         ]);
       case FiltroMetodoPago.tarjetaCredito:
         condiciones.add('${EsquemaBD.trxMetodoPago} = ?');
@@ -55,11 +56,18 @@ class TransaccionLocalDataSource {
       case FiltroMetodoPago.pagosTarjeta:
         condiciones.add('${EsquemaBD.trxTipo} = ?');
         argumentos.add(TipoTransaccion.pagoTarjeta.name);
+      case FiltroMetodoPago.deudas:
+        condiciones.add('${EsquemaBD.trxDeudaId} IS NOT NULL');
     }
     final tarjetaId = filtro.tarjetaId;
     if (tarjetaId != null) {
       condiciones.add('${EsquemaBD.trxTarjetaId} = ?');
       argumentos.add(tarjetaId);
+    }
+    final deudaId = filtro.deudaId;
+    if (deudaId != null) {
+      condiciones.add('${EsquemaBD.trxDeudaId} = ?');
+      argumentos.add(deudaId);
     }
     final desde = filtro.desde;
     if (desde != null) {
@@ -133,18 +141,35 @@ class TransaccionLocalDataSource {
     return (filas.first['cantidad'] as num).toInt();
   }
 
-  /// Suma de montos (centavos, columna `total`) agrupada por tipo, método y
-  /// tarjeta, sobre todo el historial.
+  Future<int> eliminarDeDeuda(int deudaId) => _db.delete(
+    _tabla,
+    where: '${EsquemaBD.trxDeudaId} = ?',
+    whereArgs: [deudaId],
+  );
+
+  Future<int> contarDeDeuda(int deudaId) async {
+    final filas = await _db.query(
+      _tabla,
+      columns: ['COUNT(*) AS cantidad'],
+      where: '${EsquemaBD.trxDeudaId} = ?',
+      whereArgs: [deudaId],
+    );
+    return (filas.first['cantidad'] as num).toInt();
+  }
+
+  /// Suma de montos (centavos, columna `total`) agrupada por tipo, método,
+  /// tarjeta y deuda, sobre todo el historial.
   Future<List<Map<String, Object?>>> totales() => _db.query(
     _tabla,
     columns: [
       EsquemaBD.trxTipo,
       EsquemaBD.trxMetodoPago,
       EsquemaBD.trxTarjetaId,
+      EsquemaBD.trxDeudaId,
       'SUM(${EsquemaBD.trxMontoCentavos}) AS total',
     ],
     groupBy:
         '${EsquemaBD.trxTipo}, ${EsquemaBD.trxMetodoPago}, '
-        '${EsquemaBD.trxTarjetaId}',
+        '${EsquemaBD.trxTarjetaId}, ${EsquemaBD.trxDeudaId}',
   );
 }

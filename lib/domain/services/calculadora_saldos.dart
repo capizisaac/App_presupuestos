@@ -10,6 +10,7 @@ class SaldosActuales {
   const SaldosActuales({
     required this.efectivoDisponible,
     required this.deudaPorTarjeta,
+    this.saldoPorDeuda = const {},
   });
 
   static const vacio = SaldosActuales(
@@ -17,13 +18,26 @@ class SaldosActuales {
     deudaPorTarjeta: {},
   );
 
-  /// Todos los ingresos menos los gastos en efectivo y los pagos de tarjeta.
+  /// Ingresos y préstamos recibidos, menos gastos en efectivo, pagos de
+  /// tarjeta y abonos a deudas.
   final double efectivoDisponible;
 
   /// Deuda de cada tarjeta (`id → deuda`). Negativa = saldo a favor.
   final Map<int, double> deudaPorTarjeta;
 
+  /// Lo que falta pagar de cada deuda (`id → saldo`). Negativo = se abonó
+  /// de más.
+  final Map<int, double> saldoPorDeuda;
+
   double deudaDe(int? tarjetaId) => deudaPorTarjeta[tarjetaId] ?? 0;
+
+  double saldoDeDeuda(int? deudaId) => saldoPorDeuda[deudaId] ?? 0;
+
+  /// Lo que falta pagar de todas las deudas (sin restar lo abonado de más a
+  /// otras).
+  double get totalDeudas => redondearACentavos(
+    saldoPorDeuda.values.fold(0.0, (s, d) => s + math.max(0.0, d)),
+  );
 
   /// Lo que se debe a las tarjetas (sin restar saldos a favor de otras).
   double get deudaTotal => redondearACentavos(
@@ -35,10 +49,14 @@ class SaldosActuales {
     deudaPorTarjeta.values.fold(0.0, (s, d) => s + math.max(0.0, -d)),
   );
 
-  /// `efectivo − deuda de tarjetas` (+ saldos a favor). Pagar una tarjeta no
-  /// lo cambia: solo mueve dinero del efectivo a la deuda.
-  double get balanceNetoReal =>
-      redondearACentavos(efectivoDisponible - deudaTotal + saldoAFavorTotal);
+  /// `efectivo − deuda de tarjetas − deudas` (los saldos a favor suman).
+  /// Pagar una tarjeta, abonar a una deuda o recibir un préstamo no lo
+  /// cambian: solo mueven dinero entre el efectivo y la deuda.
+  double get balanceNetoReal => redondearACentavos(
+    efectivoDisponible -
+        deudaPorTarjeta.values.fold(0.0, (s, d) => s + d) -
+        saldoPorDeuda.values.fold(0.0, (s, d) => s + d),
+  );
 
   bool get enDeficit => balanceNetoReal < 0;
 }
@@ -51,19 +69,26 @@ class CalculadoraSaldos {
   /// ([TotalMovimientos]); el resultado es el mismo.
   SaldosActuales calcular(Iterable<MovimientoContable> movimientos) {
     var efectivo = 0.0;
+    final tarjetas = <int, double>{};
     final deudas = <int, double>{};
     for (final m in movimientos) {
       efectivo += m.impactoEfectivo;
       final tarjeta = m.tarjetaId;
       if (tarjeta != null && m.impactoDeuda != 0) {
-        deudas[tarjeta] = (deudas[tarjeta] ?? 0) + m.impactoDeuda;
+        tarjetas[tarjeta] = (tarjetas[tarjeta] ?? 0) + m.impactoDeuda;
+      }
+      final deuda = m.deudaId;
+      if (deuda != null && m.impactoDeudaPersonal != 0) {
+        deudas[deuda] = (deudas[deuda] ?? 0) + m.impactoDeudaPersonal;
       }
     }
+    Map<int, double> redondear(Map<int, double> m) => Map.unmodifiable({
+      for (final e in m.entries) e.key: redondearACentavos(e.value),
+    });
     return SaldosActuales(
       efectivoDisponible: redondearACentavos(efectivo),
-      deudaPorTarjeta: Map.unmodifiable({
-        for (final e in deudas.entries) e.key: redondearACentavos(e.value),
-      }),
+      deudaPorTarjeta: redondear(tarjetas),
+      saldoPorDeuda: redondear(deudas),
     );
   }
 }
@@ -109,7 +134,7 @@ class PlanificadorAvisosPago {
   ) {
     if (deuda <= 0) return null;
     final pago = tarjeta.proximaFechaPago(ahora);
-    final dias = _diasEntre(inicioDelDia(ahora), pago);
+    final dias = diasEntre(inicioDelDia(ahora), pago);
     if (dias > diasAnticipacion) return null;
     return AvisoPago(
       tarjeta: tarjeta,
@@ -141,12 +166,4 @@ class PlanificadorAvisosPago {
     }
     return null;
   }
-
-  /// Días de calendario entre dos medianoches (sin errores por horario de
-  /// verano).
-  static int _diasEntre(DateTime desde, DateTime hasta) => DateTime.utc(
-    hasta.year,
-    hasta.month,
-    hasta.day,
-  ).difference(DateTime.utc(desde.year, desde.month, desde.day)).inDays;
 }

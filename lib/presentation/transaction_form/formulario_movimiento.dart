@@ -8,7 +8,9 @@ import '../theme/tema.dart';
 import '../widgets/destello_verde.dart';
 import '../widgets/formato.dart';
 import '../../registro.dart';
+import '../categories/categoria_dialog.dart';
 import 'plantilla_dialog.dart';
+import 'selector_deuda.dart';
 import 'selector_tarjeta.dart';
 
 /// Formulario de ingreso/gasto, compartido por la pantalla de registro y el
@@ -19,6 +21,7 @@ class FormularioMovimiento extends StatefulWidget {
     this.inicial,
     this.tipoInicial,
     this.tarjetaInicial,
+    this.deudaInicial,
     required this.alGuardar,
   });
 
@@ -30,6 +33,9 @@ class FormularioMovimiento extends StatefulWidget {
   /// Tarjeta preseleccionada en un formulario nuevo.
   final int? tarjetaInicial;
 
+  /// Deuda preseleccionada en un formulario nuevo (abono o aumento).
+  final int? deudaInicial;
+
   /// Se llama tras persistir, justo después de lanzar el destello verde.
   final VoidCallback alGuardar;
 
@@ -37,11 +43,16 @@ class FormularioMovimiento extends StatefulWidget {
   State<FormularioMovimiento> createState() => _FormularioMovimientoState();
 }
 
+/// Valor del selector de categoría que abre "Nueva categoría" (los ids
+/// reales de SQLite siempre son positivos).
+const _opcionNuevaCategoria = -1;
+
 class _FormularioMovimientoState extends State<FormularioMovimiento> {
   late TipoTransaccion _tipo =
       widget.inicial?.tipo ?? widget.tipoInicial ?? TipoTransaccion.gasto;
   late MetodoPago _metodo = widget.inicial?.metodoPago ?? MetodoPago.efectivo;
   late int? _tarjetaId = widget.inicial?.tarjetaId ?? widget.tarjetaInicial;
+  late int? _deudaId = widget.inicial?.deudaId ?? widget.deudaInicial;
   late bool _diferido = widget.inicial?.esDiferido ?? false;
   late int? _cuotas = widget.inicial?.esDiferido ?? false
       ? widget.inicial!.totalCuotas
@@ -53,6 +64,9 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
   /// Mientras se carga la compra completa de una cuota que se está editando.
   bool _cargandoGrupo = false;
   late int? _categoriaId = widget.inicial?.categoriaId;
+
+  /// Cambia para que el selector de categoría vuelva a leer su valor.
+  int _versionCategoria = 0;
   late int? _plantillaId = widget.inicial?.plantillaId;
 
   /// `null` = "ahora" (se toma al momento de guardar).
@@ -136,6 +150,17 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
     if (p != null) _focoMonto.requestFocus();
   }
 
+  /// Crea una categoría sin salir del formulario y la deja elegida.
+  Future<void> _nuevaCategoria() async {
+    final creada = await abrirDialogoCategoria(context);
+    if (!mounted) return;
+    setState(() {
+      if (creada != null) _categoriaId = creada.id;
+      // Al cancelar, el selector vuelve a la categoría que tenía.
+      _versionCategoria++;
+    });
+  }
+
   Future<void> _elegirFecha() async {
     final actual = _fecha ?? DateTime.now();
     final hoy = DateTime.now();
@@ -163,9 +188,19 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
   }
 
   void _elegirTipo(TipoTransaccion tipo) {
-    final tarjetas = context.read<PresupuestoController>().tarjetas;
+    final control = context.read<PresupuestoController>();
+    final tarjetas = control.tarjetas;
     setState(() {
       _tipo = tipo;
+      if (tipo.esDeDeuda && control.deuda(_deudaId) == null) {
+        // Sugiere la primera deuda que aún tiene saldo.
+        _deudaId =
+            control.deudas
+                .where((d) => control.saldos.saldoDeDeuda(d.id) > 0)
+                .firstOrNull
+                ?.id ??
+            control.deudas.firstOrNull?.id;
+      }
       final usaTarjeta =
           tipo == TipoTransaccion.pagoTarjeta ||
           (tipo == TipoTransaccion.gasto &&
@@ -226,6 +261,19 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
     return redondearACentavos(deuda);
   }
 
+  /// Saldo de la deuda que todavía se puede abonar; al editar un abono, su
+  /// propio monto vuelve a estar disponible.
+  double _saldoAbonable(PresupuestoController control) {
+    final inicial = widget.inicial;
+    var saldo = control.saldos.saldoDeDeuda(_deudaId);
+    if (inicial != null &&
+        inicial.esAbonoDeuda &&
+        inicial.deudaId == _deudaId) {
+      saldo += inicial.monto;
+    }
+    return redondearACentavos(saldo);
+  }
+
   Future<void> _guardar() async {
     if (_guardando || _cargandoGrupo) return;
     final monto = leerMonto(_monto.text);
@@ -251,6 +299,24 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
         const SnackBar(content: Text('Elige una tarjeta de crédito.')),
       );
       return;
+    }
+    if (_tipo.esDeDeuda && control.deuda(_deudaId) == null) {
+      mensajero.showSnackBar(const SnackBar(content: Text('Elige una deuda.')));
+      return;
+    }
+    if (_tipo == TipoTransaccion.abonoDeuda) {
+      final saldo = _saldoAbonable(control);
+      if (saldo <= 0) {
+        setState(() => _errorMonto = 'Esta deuda ya está pagada.');
+        return;
+      }
+      if (redondearACentavos(monto) > saldo) {
+        setState(
+          () => _errorMonto =
+              'No puedes abonar más de lo que debes (${formatoMoneda(saldo)}).',
+        );
+        return;
+      }
     }
     if (esPago) {
       final deuda = _deudaPagable(control);
@@ -314,6 +380,16 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
             tarjetaId: _tarjetaId!,
             descripcion: _descripcion.text,
           ),
+          TipoTransaccion.prestamoRecibido ||
+          TipoTransaccion.cargoDeuda ||
+          TipoTransaccion.abonoDeuda => Transaccion.deDeuda(
+            id: id,
+            tipo: _tipo,
+            monto: monto,
+            fecha: fecha,
+            deudaId: _deudaId!,
+            descripcion: _descripcion.text,
+          ),
           TipoTransaccion.gasto => Transaccion.gasto(
             id: id,
             monto: monto,
@@ -362,8 +438,22 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
     final diferido = conTarjeta && _diferido;
     final fecha = _fecha;
     final mostrarPago = hayTarjetas || (widget.inicial?.esPagoTarjeta ?? false);
+    final esAbono = _tipo == TipoTransaccion.abonoDeuda;
+    final esAumento = _tipo.aumentaDeuda;
+    final mostrarAbono =
+        control.deudas.isNotEmpty || (widget.inicial?.esAbonoDeuda ?? false);
     final plan = diferido ? _plan() : null;
     final deuda = esPago ? _deudaPagable(control) : 0.0;
+    final saldoDeuda = esAbono ? _saldoAbonable(control) : 0.0;
+    final cuotaDeuda = esAbono ? control.deuda(_deudaId)?.cuotaMensual : null;
+    // Al abonar solo se ofrecen las deudas con saldo (y la del abono editado).
+    final deudasElegibles = [
+      for (final d in control.deudas)
+        if (!esAbono ||
+            control.saldos.saldoDeDeuda(d.id) > 0 ||
+            d.id == _deudaId)
+          d,
+    ];
     final cuotasInvalidas =
         _cuotasTexto.text.isNotEmpty &&
         (_cuotas == null ||
@@ -372,6 +462,10 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
 
     final etiquetaMonto = esPago
         ? 'Monto a pagar'
+        : esAbono
+        ? 'Monto del abono'
+        : esAumento
+        ? 'Monto que aumenta la deuda'
         : diferido
         ? (_montoEsTotal ? 'Monto total de la compra' : 'Valor de cada cuota')
         : 'Monto';
@@ -380,26 +474,67 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<TipoTransaccion>(
-          showSelectedIcon: !mostrarPago,
-          segments: [
-            const ButtonSegment(
-              value: TipoTransaccion.gasto,
-              label: Text('Gasto'),
-            ),
-            const ButtonSegment(
-              value: TipoTransaccion.ingreso,
-              label: Text('Ingreso'),
-            ),
-            if (mostrarPago)
-              const ButtonSegment(
-                value: TipoTransaccion.pagoTarjeta,
-                label: Text('Pago TC'),
+        if (esAumento) ...[
+          Text('Aumento de deuda', style: tema.textTheme.titleMedium),
+          const SizedBox(height: 12),
+          SelectorDeuda(
+            deudas: control.deudas,
+            seleccionada: _deudaId,
+            alElegir: (d) => setState(() => _deudaId = d.id),
+          ),
+          const SizedBox(height: 16),
+          Text('¿Recibiste este dinero?', style: tema.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          SegmentedButton<TipoTransaccion>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: TipoTransaccion.prestamoRecibido,
+                label: Text('Sí, en efectivo'),
               ),
-          ],
-          selected: {_tipo},
-          onSelectionChanged: (s) => _elegirTipo(s.first),
-        ),
+              ButtonSegment(
+                value: TipoTransaccion.cargoDeuda,
+                label: Text('No'),
+              ),
+            ],
+            selected: {_tipo},
+            onSelectionChanged: (s) => setState(() => _tipo = s.first),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _tipo == TipoTransaccion.prestamoRecibido
+                ? 'Se suma a tu efectivo, pero no cuenta como ingreso: '
+                      'hay que devolverlo.'
+                : 'Solo sube la deuda (por ejemplo, intereses o una deuda '
+                      'que ya tenías).',
+            style: tema.textTheme.bodySmall,
+          ),
+        ] else
+          SegmentedButton<TipoTransaccion>(
+            showSelectedIcon: !mostrarPago && !mostrarAbono,
+            segments: [
+              const ButtonSegment(
+                value: TipoTransaccion.gasto,
+                label: Text('Gasto'),
+              ),
+              const ButtonSegment(
+                value: TipoTransaccion.ingreso,
+                label: Text('Ingreso'),
+              ),
+              if (mostrarPago)
+                const ButtonSegment(
+                  value: TipoTransaccion.pagoTarjeta,
+                  label: Text('Pago TC'),
+                ),
+              if (mostrarAbono)
+                const ButtonSegment(
+                  value: TipoTransaccion.abonoDeuda,
+                  label: Text('Abono'),
+                ),
+            ],
+            selected: {_tipo},
+            onSelectionChanged: (s) => _elegirTipo(s.first),
+          ),
         if (esGasto) ...[
           const SizedBox(height: 16),
           Text('Plantillas', style: tema.textTheme.labelLarge),
@@ -537,6 +672,51 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
             ],
           ),
         ],
+        if (esAbono) ...[
+          const SizedBox(height: 16),
+          SelectorDeuda(
+            deudas: deudasElegibles,
+            seleccionada: _deudaId,
+            alElegir: (d) => setState(() {
+              _deudaId = d.id;
+              _errorMonto = null;
+            }),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                saldoDeuda > 0
+                    ? 'Debes ${formatoMoneda(saldoDeuda)}'
+                    : 'Sin saldo pendiente',
+                key: const Key('saldo-deuda-formulario'),
+                style: tema.textTheme.titleSmall,
+              ),
+              if (cuotaDeuda != null && saldoDeuda > 0)
+                ActionChip(
+                  label: Text(
+                    'Cuota ${formatoMoneda(cuotaDeuda < saldoDeuda ? cuotaDeuda : saldoDeuda)}',
+                  ),
+                  onPressed: () => setState(() {
+                    _monto.text = montoEditable(
+                      cuotaDeuda < saldoDeuda ? cuotaDeuda : saldoDeuda,
+                    );
+                    _errorMonto = null;
+                  }),
+                ),
+              if (saldoDeuda > 0)
+                ActionChip(
+                  label: const Text('Pagar todo'),
+                  onPressed: () => setState(() {
+                    _monto.text = montoEditable(saldoDeuda);
+                    _errorMonto = null;
+                  }),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         TextField(
           key: const Key('campo-monto'),
@@ -572,7 +752,11 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             // La key fuerza a refrescar el valor al elegir una plantilla.
-            key: ValueKey((_plantillaId, control.categorias.length)),
+            key: ValueKey((
+              _plantillaId,
+              control.categorias.length,
+              _versionCategoria,
+            )),
             initialValue: control.categorias.any((c) => c.id == _categoriaId)
                 ? _categoriaId
                 : null,
@@ -582,8 +766,30 @@ class _FormularioMovimientoState extends State<FormularioMovimiento> {
               const DropdownMenuItem(child: Text('Sin categoría')),
               for (final c in control.categorias)
                 DropdownMenuItem(value: c.id, child: Text(c.nombre)),
+              const DropdownMenuItem(
+                value: _opcionNuevaCategoria,
+                child: Row(
+                  children: [
+                    Icon(Icons.add, size: 20, color: colorMarca),
+                    SizedBox(width: 8),
+                    Text(
+                      'Nueva categoría',
+                      style: TextStyle(
+                        color: colorMarca,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-            onChanged: (v) => _categoriaId = v,
+            onChanged: (v) {
+              if (v == _opcionNuevaCategoria) {
+                _nuevaCategoria();
+              } else {
+                _categoriaId = v;
+              }
+            },
           ),
         ],
         const SizedBox(height: 12),

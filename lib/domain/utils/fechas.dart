@@ -38,3 +38,11 @@ DateTime inicioDelDia(DateTime fecha) =>
 /// Medianoche del día siguiente a [fecha] (límite exclusivo de "hoy").
 DateTime inicioDelDiaSiguiente(DateTime fecha) =>
     DateTime(fecha.year, fecha.month, fecha.day + 1);
+
+/// Días de calendario entre las fechas de [desde] y [hasta] (negativo si
+/// [hasta] es anterior). Ignora la hora y el horario de verano.
+int diasEntre(DateTime desde, DateTime hasta) => DateTime.utc(
+  hasta.year,
+  hasta.month,
+  hasta.day,
+).difference(DateTime.utc(desde.year, desde.month, desde.day)).inDays;

@@ -5,6 +5,7 @@ import '../../domain/domain.dart';
 import '../cards/tarjetas_screen.dart';
 import '../categories/categories_screen.dart';
 import '../controllers/presupuesto_controller.dart';
+import '../debts/deudas_screen.dart';
 import '../history/history_screen.dart';
 import '../theme/tema.dart';
 import '../transaction_form/transaction_form_screen.dart';
@@ -29,6 +30,11 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const TituloBarra('Mis finanzas'),
         actions: [
+          IconButton(
+            tooltip: 'Deudas',
+            icon: const Icon(Icons.request_quote_outlined),
+            onPressed: () => _abrir(context, const DeudasScreen()),
+          ),
           IconButton(
             tooltip: 'Tarjetas de crédito',
             icon: const Icon(Icons.credit_card),
@@ -91,8 +97,21 @@ class HomeScreen extends StatelessWidget {
         resumen: resumen,
         saldos: control.saldos,
         hayTarjetas: control.tarjetas.isNotEmpty,
+        hayDeudas: control.deudas.isNotEmpty,
         alTocarDeuda: () => _abrir(context, const TarjetasScreen()),
+        alTocarDeudas: () => _abrir(context, const DeudasScreen()),
       ),
+      for (final aviso in control.avisosDeuda)
+        _AvisoDeuda(
+          aviso: aviso,
+          alAbonar: () => _abrir(
+            context,
+            TransactionFormScreen(
+              tipoInicial: TipoTransaccion.abonoDeuda,
+              deudaInicial: aviso.deuda,
+            ),
+          ),
+        ),
       for (final aviso in control.avisosPago)
         _AvisoPagoTarjeta(
           aviso: aviso,
@@ -298,24 +317,99 @@ class _AvisoPagoTarjeta extends StatelessWidget {
   }
 }
 
+class _AvisoDeuda extends StatelessWidget {
+  const _AvisoDeuda({required this.aviso, required this.alAbonar});
+
+  final AvisoDeuda aviso;
+  final VoidCallback alAbonar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context).textTheme;
+    final nombre = aviso.deuda.nombre;
+    final titulo = switch (aviso.motivo) {
+      MotivoAvisoDeuda.pagoMensual => switch (aviso.diasRestantes) {
+        <= 0 => 'Pago de $nombre: vence hoy',
+        1 => 'Pago de $nombre: vence mañana',
+        final n => 'Pago de $nombre: vence en $n días',
+      },
+      MotivoAvisoDeuda.fechaLimite => switch (aviso.diasRestantes) {
+        < 0 => '$nombre: ya pasó la fecha máxima de pago',
+        0 => '$nombre: hoy es la fecha máxima de pago',
+        1 => '$nombre: mañana es la fecha máxima de pago',
+        final n => '$nombre: fecha máxima de pago en $n días',
+      },
+    };
+    final vencida = aviso.vencida;
+    return Card(
+      color: vencida ? const Color(0xFFFFE4EA) : const Color(0xFFFFF4DB),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(
+              vencida ? Icons.warning_amber : Icons.event_available,
+              color: vencida ? colorExceso : colorAdvertenciaTexto,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: tema.titleSmall),
+                  Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Debes ${formatoMoneda(aviso.saldo)}',
+                        style: tema.bodyMedium?.copyWith(
+                          color: vencida ? colorExceso : colorAdvertenciaTexto,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(64, 40),
+                        ),
+                        onPressed: alAbonar,
+                        child: const Text('Abonar'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _CabeceraBalance extends StatelessWidget {
   const _CabeceraBalance({
     required this.resumen,
     required this.saldos,
     required this.hayTarjetas,
+    required this.hayDeudas,
     required this.alTocarDeuda,
+    required this.alTocarDeudas,
   });
 
   final ResumenPresupuesto resumen;
   final SaldosActuales saldos;
   final bool hayTarjetas;
+  final bool hayDeudas;
   final VoidCallback alTocarDeuda;
+  final VoidCallback alTocarDeudas;
 
   @override
   Widget build(BuildContext context) {
     final deficit = saldos.enDeficit;
     final textos = Theme.of(context).textTheme;
     final aFavor = saldos.deudaTotal <= 0 && saldos.saldoAFavorTotal > 0;
+    final conDeudas = hayTarjetas || hayDeudas;
     return Container(
       key: const Key('cabecera-balance'),
       margin: const EdgeInsets.only(bottom: 12),
@@ -334,7 +428,7 @@ class _CabeceraBalance extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            hayTarjetas ? 'Balance neto real' : 'Efectivo disponible',
+            conDeudas ? 'Balance neto real' : 'Efectivo disponible',
             style: textos.bodyMedium?.copyWith(color: Colors.white),
           ),
           // Una sola línea: los montos largos se reducen, no se parten.
@@ -353,7 +447,7 @@ class _CabeceraBalance extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          if (hayTarjetas) ...[
+          if (conDeudas) ...[
             Row(
               children: [
                 Expanded(
@@ -364,17 +458,34 @@ class _CabeceraBalance extends StatelessWidget {
                     monto: saldos.efectivoDisponible,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Total(
-                    clave: const Key('deuda-tc'),
-                    etiqueta: aFavor ? 'Saldo a favor' : 'Deuda TC',
-                    icono: Icons.credit_card,
-                    monto: aFavor ? saldos.saldoAFavorTotal : saldos.deudaTotal,
-                    resaltado: true,
-                    alTocar: alTocarDeuda,
+                if (hayTarjetas) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Total(
+                      clave: const Key('deuda-tc'),
+                      etiqueta: aFavor ? 'Saldo a favor' : 'Deuda TC',
+                      icono: Icons.credit_card,
+                      monto: aFavor
+                          ? saldos.saldoAFavorTotal
+                          : saldos.deudaTotal,
+                      resaltado: true,
+                      alTocar: alTocarDeuda,
+                    ),
                   ),
-                ),
+                ],
+                if (hayDeudas) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _Total(
+                      clave: const Key('total-deudas'),
+                      etiqueta: 'Deudas',
+                      icono: Icons.request_quote_outlined,
+                      monto: saldos.totalDeudas,
+                      resaltado: true,
+                      alTocar: alTocarDeudas,
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

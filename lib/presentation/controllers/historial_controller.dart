@@ -58,20 +58,29 @@ class HistorialController extends ChangeNotifier {
           );
   }
 
-  // Las combinaciones imposibles se corrigen solas: los ingresos y los pagos
-  // de tarjeta no tienen categoría, y un ingreso nunca es con tarjeta.
+  // Las combinaciones imposibles se corrigen solas: los ingresos, los pagos
+  // de tarjeta y los movimientos de deuda no tienen categoría, y un ingreso
+  // nunca es con tarjeta ni de una deuda.
+  //
+  // Los tipos "solo gastos" y "solo ingresos" no incluyen movimientos de
+  // deuda: un préstamo no es ingreso y un abono no es gasto.
   void cambiarTipo(TipoTransaccion? tipo) {
     _tipo = tipo;
     if (tipo != null && tipo != TipoTransaccion.gasto) _categoriaId = null;
     if (tipo == TipoTransaccion.gasto &&
-        _metodo == FiltroMetodoPago.pagosTarjeta) {
+        (_metodo == FiltroMetodoPago.pagosTarjeta ||
+            _metodo == FiltroMetodoPago.deudas)) {
       _metodo = null;
     }
     if (tipo == TipoTransaccion.ingreso &&
         _metodo != FiltroMetodoPago.efectivo) {
       _metodo = null;
     }
-    if (tipo == TipoTransaccion.pagoTarjeta) _metodo = null;
+    if (tipo != null &&
+        tipo != TipoTransaccion.gasto &&
+        tipo != TipoTransaccion.ingreso) {
+      _metodo = null;
+    }
     _aplicar();
   }
 
@@ -80,11 +89,14 @@ class HistorialController extends ChangeNotifier {
     switch (metodo) {
       case FiltroMetodoPago.tarjetaCredito:
         if (_tipo != TipoTransaccion.gasto) _tipo = null;
-      case FiltroMetodoPago.pagosTarjeta:
+      case FiltroMetodoPago.pagosTarjeta || FiltroMetodoPago.deudas:
         _tipo = null;
         _categoriaId = null;
       case FiltroMetodoPago.efectivo:
-        if (_tipo == TipoTransaccion.pagoTarjeta) _tipo = null;
+        if (_tipo != TipoTransaccion.gasto &&
+            _tipo != TipoTransaccion.ingreso) {
+          _tipo = null;
+        }
       case null:
         break;
     }
@@ -99,7 +111,11 @@ class HistorialController extends ChangeNotifier {
   void cambiarCategoria(int? id) {
     _categoriaId = id;
     if (id != null && _tipo != TipoTransaccion.gasto) _tipo = null;
-    if (id != null && _metodo == FiltroMetodoPago.pagosTarjeta) _metodo = null;
+    if (id != null &&
+        (_metodo == FiltroMetodoPago.pagosTarjeta ||
+            _metodo == FiltroMetodoPago.deudas)) {
+      _metodo = null;
+    }
     _aplicar();
   }
 

@@ -31,6 +31,7 @@ abstract final class TransaccionMapper {
     EsquemaBD.trxTotalCuotas: t.totalCuotas,
     EsquemaBD.trxCuotaActual: t.cuotaActual,
     EsquemaBD.trxGrupoDiferidoId: t.grupoDiferidoId,
+    EsquemaBD.trxDeudaId: t.deudaId,
   };
 
   static Transaccion desdeFila(Map<String, Object?> fila) => Transaccion(
@@ -48,6 +49,7 @@ abstract final class TransaccionMapper {
     totalCuotas: fila[EsquemaBD.trxTotalCuotas] as int? ?? 1,
     cuotaActual: fila[EsquemaBD.trxCuotaActual] as int? ?? 1,
     grupoDiferidoId: fila[EsquemaBD.trxGrupoDiferidoId] as String?,
+    deudaId: fila[EsquemaBD.trxDeudaId] as int?,
   );
 
   /// Fila de `TransaccionLocalDataSource.totales`.
@@ -58,8 +60,38 @@ abstract final class TransaccionMapper {
           fila[EsquemaBD.trxMetodoPago] as String,
         ),
         tarjetaId: fila[EsquemaBD.trxTarjetaId] as int?,
+        deudaId: fila[EsquemaBD.trxDeudaId] as int?,
         monto: centavosADolares((fila['total'] as num).toInt()),
       );
+}
+
+abstract final class DeudaMapper {
+  static Map<String, Object?> aFila(Deuda d) => {
+    EsquemaBD.deuNombre: d.nombre,
+    EsquemaBD.deuAcreedor: d.acreedor.name,
+    EsquemaBD.deuDiaPago: d.diaPago,
+    EsquemaBD.deuCuotaCentavos: d.cuotaMensual == null
+        ? null
+        : dolaresACentavos(d.cuotaMensual!),
+    EsquemaBD.deuFechaLimite: d.fechaLimite?.microsecondsSinceEpoch,
+  };
+
+  static Deuda desdeFila(Map<String, Object?> fila) {
+    final cuota = fila[EsquemaBD.deuCuotaCentavos] as int?;
+    final limite = fila[EsquemaBD.deuFechaLimite] as int?;
+    return Deuda(
+      id: fila[EsquemaBD.deuId] as int,
+      nombre: fila[EsquemaBD.deuNombre] as String,
+      acreedor: TipoAcreedor.values.byName(
+        fila[EsquemaBD.deuAcreedor] as String,
+      ),
+      diaPago: fila[EsquemaBD.deuDiaPago] as int?,
+      cuotaMensual: cuota == null ? null : centavosADolares(cuota),
+      fechaLimite: limite == null
+          ? null
+          : DateTime.fromMicrosecondsSinceEpoch(limite),
+    );
+  }
 }
 
 abstract final class TarjetaCreditoMapper {

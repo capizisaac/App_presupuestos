@@ -8,6 +8,10 @@ String formatoFechaHora(BuildContext context, DateTime fecha) {
       '${l.formatTimeOfDay(TimeOfDay.fromDateTime(fecha))}';
 }
 
+/// Fecha legible sin hora ("17 dic 2026").
+String fechaCorta(BuildContext context, DateTime fecha) =>
+    MaterialLocalizations.of(context).formatMediumDate(fecha);
+
 /// Acepta montos con punto o coma decimal y máximo 2 decimales.
 final formatoEntradaMonto = TextInputFormatter.withFunction(
   (anterior, nuevo) => RegExp(r'^\d{0,9}([.,]\d{0,2})?$').hasMatch(nuevo.text)

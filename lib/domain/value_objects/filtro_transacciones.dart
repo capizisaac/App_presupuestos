@@ -3,20 +3,24 @@ import '../utils/fechas.dart';
 
 /// Filtro del historial por forma de pago.
 enum FiltroMetodoPago {
-  /// Ingresos y gastos en efectivo (sin pagos de tarjeta).
+  /// Ingresos y gastos en efectivo (sin pagos de tarjeta ni deudas).
   efectivo,
 
   /// Gastos con tarjeta de crédito (corrientes y cuotas).
   tarjetaCredito,
 
   /// Pagos hechos a las tarjetas.
-  pagosTarjeta;
+  pagosTarjeta,
+
+  /// Préstamos recibidos, aumentos y abonos de deudas.
+  deudas;
 
   bool cumple(Transaccion t) => switch (this) {
     FiltroMetodoPago.efectivo =>
-      t.metodoPago == MetodoPago.efectivo && !t.esPagoTarjeta,
+      (t.esIngreso || t.esGasto) && t.metodoPago == MetodoPago.efectivo,
     FiltroMetodoPago.tarjetaCredito => t.esConTarjeta,
     FiltroMetodoPago.pagosTarjeta => t.esPagoTarjeta,
+    FiltroMetodoPago.deudas => t.esDeDeuda,
   };
 }
 
@@ -34,6 +38,7 @@ class FiltroTransacciones {
     this.limite,
     this.metodo,
     this.tarjetaId,
+    this.deudaId,
   });
 
   /// Movimientos desde la medianoche de hace `dias - 1` días hasta el final
@@ -88,12 +93,16 @@ class FiltroTransacciones {
   /// Solo movimientos de esta tarjeta (compras, cuotas y pagos).
   final int? tarjetaId;
 
+  /// Solo movimientos de esta deuda (préstamos, aumentos y abonos).
+  final int? deudaId;
+
   /// Evalúa si [t] cumple los criterios (sin considerar [limite]).
   bool cumple(Transaccion t) {
     if (tipo != null && t.tipo != tipo) return false;
     if (categoriaId != null && t.categoriaId != categoriaId) return false;
     if (metodo != null && !metodo!.cumple(t)) return false;
     if (tarjetaId != null && t.tarjetaId != tarjetaId) return false;
+    if (deudaId != null && t.deudaId != deudaId) return false;
     if (desde != null && t.fecha.isBefore(desde!)) return false;
     if (hasta != null && !t.fecha.isBefore(hasta!)) return false;
     return true;
@@ -128,6 +137,8 @@ class FiltroTransacciones {
     bool cualquierMetodo = false,
     int? tarjetaId,
     bool todasLasTarjetas = false,
+    int? deudaId,
+    bool todasLasDeudas = false,
   }) => FiltroTransacciones(
     tipo: todosLosTipos ? null : tipo ?? this.tipo,
     desde: sinDesde ? null : desde ?? this.desde,
@@ -136,6 +147,7 @@ class FiltroTransacciones {
     limite: sinLimite ? null : limite ?? this.limite,
     metodo: cualquierMetodo ? null : metodo ?? this.metodo,
     tarjetaId: todasLasTarjetas ? null : tarjetaId ?? this.tarjetaId,
+    deudaId: todasLasDeudas ? null : deudaId ?? this.deudaId,
   );
 
   @override
@@ -147,15 +159,24 @@ class FiltroTransacciones {
       other.categoriaId == categoriaId &&
       other.limite == limite &&
       other.metodo == metodo &&
-      other.tarjetaId == tarjetaId;
+      other.tarjetaId == tarjetaId &&
+      other.deudaId == deudaId;
 
   @override
-  int get hashCode =>
-      Object.hash(tipo, desde, hasta, categoriaId, limite, metodo, tarjetaId);
+  int get hashCode => Object.hash(
+    tipo,
+    desde,
+    hasta,
+    categoriaId,
+    limite,
+    metodo,
+    tarjetaId,
+    deudaId,
+  );
 
   @override
   String toString() =>
       'FiltroTransacciones(tipo: ${tipo?.name ?? 'todos'}, desde: $desde, '
       'hasta: $hasta, categoriaId: $categoriaId, limite: $limite, '
-      'metodo: ${metodo?.name}, tarjetaId: $tarjetaId)';
+      'metodo: ${metodo?.name}, tarjetaId: $tarjetaId, deudaId: $deudaId)';
 }

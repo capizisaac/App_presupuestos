@@ -19,6 +19,7 @@ Future<void> main() async {
     plantillas: repos.plantillas,
     configuracion: repos.configuracion,
     tarjetas: repos.tarjetas,
+    deudas: repos.deudas,
     notificaciones: notificaciones,
   );
   // La base es local: se cargan los datos antes del primer frame (sin loaders).
@@ -31,6 +32,7 @@ Future<void> main() async {
       plantillas: repos.plantillas,
       configuracion: repos.configuracion,
       tarjetas: repos.tarjetas,
+      deudas: repos.deudas,
       controlador: controlador,
     ),
   );

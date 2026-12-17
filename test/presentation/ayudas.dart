@@ -72,6 +72,7 @@ Future<void> montar(
       plantillas: repos.plantillas,
       configuracion: repos.configuracion,
       tarjetas: repos.tarjetas,
+      deudas: repos.deudas,
       notificaciones: notificaciones,
       reloj: reloj,
     );
@@ -85,6 +86,7 @@ Future<void> montar(
       plantillas: repos.plantillas,
       configuracion: repos.configuracion,
       tarjetas: repos.tarjetas,
+      deudas: repos.deudas,
       controlador: controlador,
     ),
   );

@@ -14,6 +14,7 @@ String _etiquetaMetodo(FiltroMetodoPago m) => switch (m) {
   FiltroMetodoPago.efectivo => 'Efectivo',
   FiltroMetodoPago.tarjetaCredito => 'Tarjeta de crédito',
   FiltroMetodoPago.pagosTarjeta => 'Pagos de TC',
+  FiltroMetodoPago.deudas => 'Deudas',
 };
 
 /// Pantalla 2: historial con filtros laterales en tiempo real.
@@ -98,6 +99,9 @@ class _HistorialState extends State<_Historial> {
                     TipoTransaccion.gasto => 'Solo gastos',
                     TipoTransaccion.ingreso => 'Solo ingresos',
                     TipoTransaccion.pagoTarjeta => 'Pagos de tarjeta',
+                    TipoTransaccion.prestamoRecibido => 'Préstamos recibidos',
+                    TipoTransaccion.cargoDeuda => 'Aumentos de deuda',
+                    TipoTransaccion.abonoDeuda => 'Abonos a deudas',
                   },
                   if (historial.metodo != null)
                     _etiquetaMetodo(historial.metodo!),

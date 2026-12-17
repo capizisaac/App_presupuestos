@@ -16,6 +16,7 @@ class FinanzasApp extends StatefulWidget {
     required this.plantillas,
     required this.configuracion,
     required this.tarjetas,
+    required this.deudas,
     required this.controlador,
   });
 
@@ -24,6 +25,7 @@ class FinanzasApp extends StatefulWidget {
   final PlantillaGastoRepository plantillas;
   final ConfiguracionRepository configuracion;
   final TarjetaCreditoRepository tarjetas;
+  final DeudaRepository deudas;
   final PresupuestoController controlador;
 
   @override
@@ -53,6 +55,7 @@ class _FinanzasAppState extends State<FinanzasApp> {
       Provider<PlantillaGastoRepository>.value(value: widget.plantillas),
       Provider<ConfiguracionRepository>.value(value: widget.configuracion),
       Provider<TarjetaCreditoRepository>.value(value: widget.tarjetas),
+      Provider<DeudaRepository>.value(value: widget.deudas),
       ChangeNotifierProvider<PresupuestoController>.value(
         value: widget.controlador,
       ),

@@ -7,10 +7,12 @@ import '../widgets/confirmar.dart';
 import '../widgets/formato.dart';
 
 /// Crea, edita o elimina una categoría (nombre + porcentaje).
-Future<void> abrirDialogoCategoria(
+///
+/// Devuelve la categoría guardada, o `null` si se canceló o se eliminó.
+Future<Categoria?> abrirDialogoCategoria(
   BuildContext context, {
   Categoria? categoria,
-}) => showDialog<void>(
+}) => showDialog<Categoria>(
   context: context,
   builder: (_) => _DialogoCategoria(categoria: categoria),
 );
@@ -49,14 +51,14 @@ class _DialogoCategoriaState extends State<_DialogoCategoria> {
     final repo = context.read<CategoriaRepository>();
     final navigator = Navigator.of(context);
     try {
-      await repo.guardar(
+      final guardada = await repo.guardar(
         Categoria(
           id: widget.categoria?.id,
           nombre: _nombre.text,
           porcentaje: porcentaje,
         ),
       );
-      navigator.pop();
+      navigator.pop(guardada);
     } on ValidacionException catch (e) {
       setState(() => _error = e.mensaje);
     }

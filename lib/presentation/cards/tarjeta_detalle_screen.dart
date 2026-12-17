@@ -9,8 +9,8 @@ import '../transaction_form/modal_edicion.dart';
 import '../transaction_form/transaction_form_screen.dart';
 import '../widgets/diseno.dart';
 import '../widgets/movimiento_tile.dart';
+import '../widgets/formato.dart';
 import 'tarjeta_dialog.dart';
-import 'tarjetas_screen.dart';
 
 /// Detalle de una tarjeta: resumen y desglose de consumos, diferidos y pagos.
 class TarjetaDetalleScreen extends StatefulWidget {

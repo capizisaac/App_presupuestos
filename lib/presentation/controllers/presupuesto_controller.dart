@@ -6,9 +6,9 @@ import '../../domain/domain.dart';
 import '../../registro.dart';
 
 /// Observador central: escucha los repositorios y mantiene el resumen del mes,
-/// los saldos (efectivo, deuda de tarjetas y balance neto real), los últimos
-/// movimientos, categorías, plantillas, tarjetas, alertas de exceso y
-/// recordatorios de pago.
+/// los saldos (efectivo, deuda de tarjetas, deudas y balance neto real), los
+/// últimos movimientos, categorías, plantillas, tarjetas, deudas, alertas de
+/// exceso y recordatorios de pago.
 class PresupuestoController extends ChangeNotifier {
   PresupuestoController({
     required CategoriaRepository categorias,
@@ -16,6 +16,7 @@ class PresupuestoController extends ChangeNotifier {
     required PlantillaGastoRepository plantillas,
     required ConfiguracionRepository configuracion,
     required TarjetaCreditoRepository tarjetas,
+    required DeudaRepository deudas,
     required this._notificaciones,
     this._reloj = DateTime.now,
   }) : _categoriasRepo = categorias,
@@ -23,6 +24,7 @@ class PresupuestoController extends ChangeNotifier {
        _plantillasRepo = plantillas,
        _configuracionRepo = configuracion,
        _tarjetasRepo = tarjetas,
+       _deudasRepo = deudas,
        _periodo = PeriodoPresupuesto.mesDe(_reloj()),
        _dia = inicioDelDia(_reloj());
 
@@ -33,6 +35,7 @@ class PresupuestoController extends ChangeNotifier {
   final PlantillaGastoRepository _plantillasRepo;
   final ConfiguracionRepository _configuracionRepo;
   final TarjetaCreditoRepository _tarjetasRepo;
+  final DeudaRepository _deudasRepo;
   final ServicioNotificaciones _notificaciones;
   final DateTime Function() _reloj;
 
@@ -51,12 +54,16 @@ class PresupuestoController extends ChangeNotifier {
   ConfiguracionPresupuesto? _configuracion;
   ResumenPresupuesto? _resumen;
   List<TarjetaCredito>? _tarjetas;
+  List<Deuda>? _deudasLeidas;
+  List<Deuda> _deudas = const [];
   List<TotalMovimientos>? _totales;
   SaldosActuales _saldos = SaldosActuales.vacio;
   List<AvisoPago> _avisosPago = const [];
+  List<AvisoDeuda> _avisosDeuda = const [];
 
-  /// Recordatorio programado por tarjeta, para no reprogramar sin cambios.
-  final _recordatorios = <int, (DateTime, String)>{};
+  /// Recordatorio programado por id de notificación, para no reprogramar sin
+  /// cambios.
+  final _recordatorios = <int, _Recordatorio>{};
   bool _recordatoriosRevisados = false;
   List<AlertaExceso> _alertas = const [];
   Object? _error;
@@ -70,11 +77,27 @@ class PresupuestoController extends ChangeNotifier {
   ResumenPresupuesto? get resumen => _resumen;
   List<TarjetaCredito> get tarjetas => _tarjetas ?? const [];
 
+  /// Deudas ordenadas: primero las pendientes, luego las ya pagadas.
+  List<Deuda> get deudas => _deudas;
+
   /// Efectivo disponible, deuda por tarjeta y balance neto real (acumulados).
   SaldosActuales get saldos => _saldos;
 
   /// Tarjetas con deuda cuyo pago vence en 3 días o menos.
   List<AvisoPago> get avisosPago => _avisosPago;
+
+  /// Deudas con saldo cuyo pago o fecha máxima se acerca (o ya pasó).
+  List<AvisoDeuda> get avisosDeuda => _avisosDeuda;
+
+  Deuda? deuda(int? id) {
+    for (final d in deudas) {
+      if (d.id == id) return d;
+    }
+    return null;
+  }
+
+  /// Nombre de la deuda, o "Deuda eliminada".
+  String nombreDeuda(int? id) => deuda(id)?.nombre ?? 'Deuda eliminada';
 
   TarjetaCredito? tarjeta(int? id) {
     for (final t in tarjetas) {
@@ -106,6 +129,7 @@ class PresupuestoController extends ChangeNotifier {
     _escuchar(_plantillasRepo.observarTodas(), (v) => _plantillas = v);
     _escuchar(_configuracionRepo.observar(), (v) => _configuracion = v);
     _escuchar(_tarjetasRepo.observarTodas(), (v) => _tarjetas = v);
+    _escuchar(_deudasRepo.observarTodas(), (v) => _deudasLeidas = v);
     _escuchar(_transaccionesRepo.observarTotales(), (v) => _totales = v);
     _observarRecientes();
     _observarMes();
@@ -198,11 +222,13 @@ class PresupuestoController extends ChangeNotifier {
     final transacciones = _transaccionesMes;
     final configuracion = _configuracion;
     final tarjetas = _tarjetas;
+    final deudas = _deudasLeidas;
     final totales = _totales;
     if (categorias == null ||
         transacciones == null ||
         configuracion == null ||
         tarjetas == null ||
+        deudas == null ||
         totales == null ||
         _recientes == null ||
         _plantillas == null) {
@@ -224,7 +250,19 @@ class PresupuestoController extends ChangeNotifier {
       for (final t in tarjetas)
         ?avisos.avisoVigente(t, _saldos.deudaDe(t.id), ahora),
     ]..sort((a, b) => a.diasRestantes.compareTo(b.diasRestantes));
-    _programarRecordatorios(tarjetas, ahora);
+    const avisosDeuda = PlanificadorAvisosDeuda();
+    _avisosDeuda = [
+      for (final d in deudas)
+        ?avisosDeuda.avisoVigente(d, _saldos.saldoDeDeuda(d.id), ahora),
+    ]..sort((a, b) => a.diasRestantes.compareTo(b.diasRestantes));
+    // Las pendientes primero (con su orden alfabético); las pagadas al final.
+    _deudas = [
+      for (final d in deudas)
+        if (_saldos.saldoDeDeuda(d.id) > 0) d,
+      for (final d in deudas)
+        if (_saldos.saldoDeDeuda(d.id) <= 0) d,
+    ];
+    _programarRecordatorios(tarjetas, _deudas, ahora);
     final resumen = const CalculadoraPresupuesto().calcular(
       categorias: categorias,
       transacciones: transacciones,
@@ -256,43 +294,82 @@ class PresupuestoController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mantiene una notificación programada por tarjeta con deuda, 3 días antes
-  /// de su pago; la retira si la deuda se salda o la tarjeta se elimina.
-  void _programarRecordatorios(List<TarjetaCredito> tarjetas, DateTime ahora) {
+  /// Mantiene una notificación programada por tarjeta con deuda (3 días
+  /// antes de su pago) y por deuda con saldo (antes de su pago mensual o de
+  /// su fecha máxima); la retira si ya no hace falta o se eliminaron.
+  void _programarRecordatorios(
+    List<TarjetaCredito> tarjetas,
+    List<Deuda> deudas,
+    DateTime ahora,
+  ) {
     const avisos = PlanificadorAvisosPago();
-    final deseados = <int, (DateTime, String)>{};
+    const avisosDeuda = PlanificadorAvisosDeuda();
+    final deseados = <int, _Recordatorio>{};
     for (final t in tarjetas) {
       final cuando = avisos.proximoRecordatorio(
         t,
         _saldos.deudaDe(t.id),
         ahora,
       );
-      if (cuando != null) deseados[t.id!] = (cuando, t.nombre);
+      if (cuando == null) continue;
+      final pago = cuando.add(
+        const Duration(days: PlanificadorAvisosPago.diasAnticipacion),
+      );
+      deseados[AvisoPago.idNotificacion(t.id!)] = (
+        cuando: cuando,
+        titulo: 'Pago de tarjeta: ${t.nombre}',
+        mensaje:
+            'Vence en ${PlanificadorAvisosPago.diasAnticipacion} días '
+            '(día ${pago.day}). Abre Finanzas para ver cuánto debes.',
+      );
+    }
+    for (final d in deudas) {
+      final r = avisosDeuda.proximoRecordatorio(
+        d,
+        _saldos.saldoDeDeuda(d.id),
+        ahora,
+      );
+      if (r == null) continue;
+      final dias = diasEntre(r.cuando, r.fecha);
+      final fecha = '${r.fecha.day}/${r.fecha.month}/${r.fecha.year}';
+      deseados[AvisoDeuda.idNotificacion(d.id!)] = switch (r.motivo) {
+        MotivoAvisoDeuda.pagoMensual => (
+          cuando: r.cuando,
+          titulo: 'Pago de deuda: ${d.nombre}',
+          mensaje:
+              'Vence en $dias días (día ${r.fecha.day}). Abre Finanzas para '
+              'registrar tu abono.',
+        ),
+        MotivoAvisoDeuda.fechaLimite => (
+          cuando: r.cuando,
+          titulo: 'Fecha máxima de pago: ${d.nombre}',
+          mensaje: dias > 0
+              ? 'Vence en $dias días ($fecha) y aún tienes saldo pendiente.'
+              : 'Hoy es la fecha máxima para terminar de pagar.',
+        ),
+      };
     }
     // Al abrir la app no se sabe qué quedó programado en otra sesión: se
-    // retiran los de tarjetas que ya no tienen deuda.
+    // retiran los de tarjetas y deudas que ya no lo necesitan.
     final aRetirar = _recordatoriosRevisados
         ? _recordatorios.keys.where((id) => !deseados.containsKey(id))
-        : tarjetas.map((t) => t.id!).where((id) => !deseados.containsKey(id));
+        : [
+            for (final t in tarjetas) AvisoPago.idNotificacion(t.id!),
+            for (final d in deudas) AvisoDeuda.idNotificacion(d.id!),
+          ].where((id) => !deseados.containsKey(id));
     for (final id in aRetirar.toList()) {
       _recordatorios.remove(id);
-      _notificaciones.cancelar(AvisoPago.idNotificacion(id));
+      _notificaciones.cancelar(id);
     }
     _recordatoriosRevisados = true;
     for (final MapEntry(key: id, value: deseado) in deseados.entries) {
       if (_recordatorios[id] == deseado) continue;
       _recordatorios[id] = deseado;
-      final (cuando, nombre) = deseado;
-      final pago = cuando.add(
-        const Duration(days: PlanificadorAvisosPago.diasAnticipacion),
-      );
       _notificaciones.programar(
-        id: AvisoPago.idNotificacion(id),
-        titulo: 'Pago de tarjeta: $nombre',
-        mensaje:
-            'Vence en ${PlanificadorAvisosPago.diasAnticipacion} días '
-            '(día ${pago.day}). Abre Finanzas para ver cuánto debes.',
-        fecha: cuando,
+        id: id,
+        titulo: deseado.titulo,
+        mensaje: deseado.mensaje,
+        fecha: deseado.cuando,
       );
     }
   }
@@ -307,3 +384,5 @@ class PresupuestoController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+typedef _Recordatorio = ({DateTime cuando, String titulo, String mensaje});

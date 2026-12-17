@@ -127,7 +127,8 @@ void main() {
         await repos.cerrar();
         final db = await abrirCruda();
         expect(await db.getVersion(), EsquemaBD.version);
-        expect(EsquemaBD.version, 2);
+        // v1 → v2 → v3 en una sola apertura.
+        expect(EsquemaBD.version, 3);
         await db.close();
       },
     );

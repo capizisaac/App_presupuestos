@@ -92,6 +92,7 @@ void main() {
       plantillas: datos.plantillas,
       configuracion: datos.configuracion,
       tarjetas: datos.tarjetas,
+      deudas: datos.deudas,
       notificaciones: avisos,
       reloj: () => ahora,
     );

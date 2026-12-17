@@ -5,6 +5,7 @@ import '../../domain/domain.dart';
 import '../controllers/presupuesto_controller.dart';
 import '../theme/tema.dart';
 import '../widgets/diseno.dart';
+import '../widgets/formato.dart';
 import 'tarjeta_detalle_screen.dart';
 import 'tarjeta_dialog.dart';
 
@@ -43,9 +44,6 @@ class TarjetasScreen extends StatelessWidget {
     );
   }
 }
-
-String fechaCorta(BuildContext context, DateTime fecha) =>
-    MaterialLocalizations.of(context).formatMediumDate(fecha);
 
 class _TarjetaFila extends StatelessWidget {
   const _TarjetaFila({required this.tarjeta, required this.deuda});

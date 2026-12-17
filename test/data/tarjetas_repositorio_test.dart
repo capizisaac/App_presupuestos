@@ -628,7 +628,14 @@ void main() {
           }
         }
       }
-      expect(combinaciones, 4 * 4 * 3 * 3 * 2);
+      expect(
+        combinaciones,
+        (TipoTransaccion.values.length + 1) *
+            (FiltroMetodoPago.values.length + 1) *
+            3 *
+            3 *
+            2,
+      );
     });
 
     test(
