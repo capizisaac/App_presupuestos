@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantalla de arranque hasta Android 11: fondo de la app y su logo. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/fondo_arranque" />
+    <item android:drawable="@drawable/logo_arranque" android:gravity="center"
+        android:width="112dp" android:height="112dp" />
+</layer-list>
