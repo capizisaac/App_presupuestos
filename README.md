@@ -35,8 +35,7 @@ flutter test
 flutter run
 ```
 
-Para generar un APK firmado hace falta tu propia llave en `android/key.properties`. Esa llave nunca se sube al repositorio.
-
 ## Mejoras a futuro
 
 - **Crear categorías desde el listado al registrar un movimiento.** Hoy, crear una categoría solo es posible desde la pantalla de Categorías, lo que resulta poco cómodo e intuitivo. Antes se podía crear directamente desde el listado de categorías. La idea es recuperar esa opción (por ejemplo, un “+ Nueva categoría” dentro del selector del formulario) para crearla sin salir del registro y dejarla ya seleccionada.
+- **Registro de deudas.** Poder anotar dinero que se le debe a un banco (por ejemplo, un préstamo) o a una persona, distinto de una tarjeta de crédito: a quién se le debe, monto total, abonos realizados y saldo pendiente, para ver cuánto falta por pagar.
