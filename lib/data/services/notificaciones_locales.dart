@@ -82,7 +82,7 @@ class NotificacionesLocales implements ServicioNotificaciones {
           android: AndroidNotificationDetails(
             'recordatorios_pago',
             'Recordatorios de pago',
-            channelDescription: 'Aviso 3 días antes del pago de una tarjeta',
+            channelDescription: 'Avisos de pago de tarjetas y deudas',
             importance: Importance.high,
             priority: Priority.high,
           ),

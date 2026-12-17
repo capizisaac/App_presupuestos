@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/datasources/local/fabrica_bd.dart'
+    if (dart.library.js_interop) 'data/datasources/local/fabrica_bd_web.dart';
 import 'data/repositorios_locales.dart';
-import 'data/services/notificaciones_locales.dart';
+import 'data/services/notificaciones_locales.dart'
+    if (dart.library.js_interop) 'data/services/notificaciones_web.dart';
 import 'presentation/app.dart';
 import 'presentation/controllers/presupuesto_controller.dart';
 
@@ -9,7 +12,9 @@ import 'presentation/controllers/presupuesto_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final repos = await RepositoriosLocales.abrir();
+  final repos = await RepositoriosLocales.abrir(
+    factory: fabricaBaseDatosPlataforma(),
+  );
   final notificaciones = NotificacionesLocales();
   await notificaciones.inicializar();
 

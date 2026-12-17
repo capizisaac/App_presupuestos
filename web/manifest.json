@@ -1,12 +1,14 @@
 {
-    "name": "finanzas_offline",
-    "short_name": "finanzas_offline",
+    "name": "Finanzas",
+    "short_name": "Finanzas",
+    "description": "Finanzas personales y familiares, sin internet.",
+    "lang": "es",
     "start_url": ".",
+    "scope": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
     "orientation": "portrait-primary",
+    "background_color": "#F4F3FB",
+    "theme_color": "#F4F3FB",
     "prefer_related_applications": false,
     "icons": [
         {

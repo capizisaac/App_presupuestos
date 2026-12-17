@@ -1,6 +1,6 @@
 # Finanzas Offline
 
-Aplicación móvil de finanzas personales y familiares hecha en **Flutter**. Funciona **100 % sin internet**: todos los datos se guardan en el teléfono (SQLite) y nada sale del dispositivo.
+Aplicación de finanzas personales y familiares hecha en **Flutter**, para Android y para iPhone (versión web instalable). Funciona **100 % sin internet**: todos los datos se guardan en el teléfono (SQLite) y nada sale del dispositivo.
 
 ## Funciones
 
@@ -24,7 +24,7 @@ Arquitectura por capas (Clean Architecture):
 | Carpeta | Contenido |
 |---|---|
 | `lib/domain/` | Entidades, reglas de cálculo, alertas y contratos de repositorios |
-| `lib/data/` | Base de datos SQLite (`sqflite`), fuentes de datos locales y repositorios concretos |
+| `lib/data/` | Base de datos SQLite (`sqflite`; en la web, SQLite en WebAssembly), fuentes de datos locales y repositorios concretos |
 | `lib/presentation/` | Pantallas, widgets y controladores (`Provider` + `ChangeNotifier`) |
 
 Cada cambio en los datos actualiza el Inicio y el Historial sin recargas manuales (patrón Observador).
@@ -35,8 +35,25 @@ Cada cambio en los datos actualiza el Inicio y el Historial sin recargas manuale
 flutter pub get
 flutter test
 flutter run
+flutter run -d chrome   # versión web
 ```
 
-## Mejoras a futuro
+## Versión web (iPhone)
 
-- **Versión web para iPhone:** publicar la app como página instalable (“Agregar a pantalla de inicio”) que funcione sin internet.
+La misma app, instalable en iPhone desde Safari: **https://capizisaac.github.io/App_presupuestos/**
+
+1. Abre el enlace en **Safari**.
+2. Toca **Compartir** → **Agregar a pantalla de inicio**.
+3. Abre la app desde su ícono, no desde Safari: los datos de la app instalada y los de la pestaña de Safari van por separado.
+
+Después de la primera apertura funciona sin internet. Los datos se guardan solo en ese teléfono (SQLite en el almacenamiento del navegador) y no se comparten con la versión de Android. Si se borra el ícono de la pantalla de inicio, se borran sus datos.
+
+Diferencia con Android: el navegador no permite programar notificaciones con la app cerrada. Las alertas dentro de la app, las barras en rojo y los avisos de pago del Inicio funcionan igual.
+
+Para publicar una versión nueva:
+
+```bash
+dart run tool/construir_web.dart --publicar
+```
+
+La herramienta construye la app, genera el service worker que la guarda en el teléfono (`sw.js`) y la sube a la rama `gh-pages`. Los teléfonos reciben la versión nueva en segundo plano y la usan a partir de la siguiente apertura.
